@@ -1,0 +1,140 @@
+diff --git a/AltStore/Info.plist b/AltStore/Info.plist
+index 4fc1086..50f884f 100644
+--- a/AltStore/Info.plist
++++ b/AltStore/Info.plist
+@@ -81,6 +81,8 @@
+ 		<string>sidestore-com.SideStore.SideStore</string>
+ 		<string>sidestore-com.SideStore.SideStore.Beta</string>
+ 		<string>localdevvpn</string>
++		<string>stosvpn</string>
++		<string>wireguard</string>
+ 	</array>
+ 	<key>LSRequiresIPhoneOS</key>
+ 	<true/>
+diff --git a/SideStore/Views/Onboarding/OnboardingView.swift b/SideStore/Views/Onboarding/OnboardingView.swift
+index 5651452..6579a40 100644
+--- a/SideStore/Views/Onboarding/OnboardingView.swift
++++ b/SideStore/Views/Onboarding/OnboardingView.swift
+@@ -330,10 +330,21 @@ private struct LocalDevVPNStep: View {
+ 
+     private let vpnSchemeURL = URL(string: "localdevvpn://")!
+     private let vpnConnectURL = URL(string: "localdevvpn://enable?scheme=sidestore")!
+-    private let appStoreURL = URL(string: "https://apps.apple.com/app/localdevvpn/id6755608044")!
++    private let appStoreURL = URL(string: "https://apps.apple.com/app/wireguard/id1441195209")!
++    // Other loopback VPN apps that can provide the 10.7.0.x tunnel.
++    private let alternativeVPNURLs = [URL(string: "stosvpn://")!, URL(string: "wireguard://")!]
+ 
+     private var isInstalled: Bool {
+         UIApplication.shared.canOpenURL(vpnSchemeURL)
++            || alternativeVPNURLs.contains { UIApplication.shared.canOpenURL($0) }
++    }
++
++    private func openAlternativeVPN(_ completion: @escaping (Bool) -> Void) {
++        guard let url = alternativeVPNURLs.first(where: { UIApplication.shared.canOpenURL($0) }) else {
++            completion(false); return
++        }
++        if url.scheme == "wireguard" { UserDefaults.standard.enableEMPforWireguard = true }
++        UIApplication.shared.open(url, options: [:], completionHandler: completion)
+     }
+ 
+     var body: some View {
+@@ -375,7 +386,7 @@ private struct LocalDevVPNStep: View {
+                 Text(NSLocalizedString("LocalDevVPN", comment: ""))
+                     .font(.system(size: 28, weight: .bold))
+ 
+-                Text(NSLocalizedString("SideStore communicates with on-device services over a local loopback VPN. Enable LocalDevVPN before verifying.", comment: ""))
++                Text(NSLocalizedString("SideStore communicates with on-device services over a local loopback VPN. Enable LocalDevVPN, StosVPN or WireGuard (with SideStore.conf) before verifying.", comment: ""))
+                     .font(.subheadline)
+                     .foregroundColor(.secondary)
+                     .multilineTextAlignment(.center)
+@@ -386,7 +397,7 @@ private struct LocalDevVPNStep: View {
+                 HStack(spacing: 8) {
+                     Image(systemName: "checkmark.circle.fill")
+                         .foregroundColor(.green)
+-                    Text(NSLocalizedString("LocalDevVPN is connected.", comment: ""))
++                    Text(NSLocalizedString("Loopback VPN is connected.", comment: ""))
+                         .font(.footnote)
+                         .foregroundColor(.secondary)
+                 }
+@@ -426,7 +437,7 @@ private struct LocalDevVPNStep: View {
+                             }) {
+                                 HStack(spacing: 6) {
+                                     Image(systemName: "arrow.down.app")
+-                                    Text(NSLocalizedString("Get LocalDevVPN on App Store", comment: ""))
++                                    Text(NSLocalizedString("Get WireGuard on App Store", comment: ""))
+                                 }
+                                 .font(.subheadline.weight(.medium))
+                                 .foregroundColor(.accentColor)
+@@ -508,16 +519,11 @@ private struct LocalDevVPNStep: View {
+             return
+         }
+ 
+-        if isInstalled {
+-            errorMessage = nil
+-            UIApplication.shared.open(vpnConnectURL, options: [:]) { success in
+-                if !success {
+-                    errorMessage = NSLocalizedString("LocalDevVPN is not installed on this device.", comment: "")
+-                }
+-            }
+-        } else {
+-            UIApplication.shared.open(vpnConnectURL, options: [:]) { success in
+-                if !success {
++        errorMessage = nil
++        UIApplication.shared.open(vpnConnectURL, options: [:]) { success in
++            if success { return }
++            openAlternativeVPN { opened in
++                if !opened {
+                     errorMessage = NSLocalizedString("LocalDevVPN is not installed on this device.", comment: "")
+                 }
+             }
+diff --git a/SideStore/Views/Settings/Advanced/Connection/ConnectionConfigView.swift b/SideStore/Views/Settings/Advanced/Connection/ConnectionConfigView.swift
+index 9bd19b2..0c27068 100644
+--- a/SideStore/Views/Settings/Advanced/Connection/ConnectionConfigView.swift
++++ b/SideStore/Views/Settings/Advanced/Connection/ConnectionConfigView.swift
+@@ -64,6 +64,7 @@ struct ConnectionConfigView: View {
+     @State private var draftWireGuardServerHost: String = ConnectionConfig.shared.wireguardServerHost
+     @State private var draftWireGuardServerPort: String = String(ConnectionConfig.shared.wireguardServerPort)
+     @State private var alwaysShowWireGuardConfig: Bool = UserDefaults.standard.alwaysShowWireGuardConfig
++    @State private var draftEnableWireGuard: Bool = UserDefaults.standard.enableEMPforWireguard
+     @State private var acceptIPv6ConnectionConfig: Bool = UserDefaults.standard.acceptIPv6ConnectionConfig
+     @State private var showConfirmDialog = false
+     @State private var validationError: String?
+@@ -74,6 +75,21 @@ struct ConnectionConfigView: View {
+             List {
+                 Section {
+                     Toggle("Use Local VPN", isOn: $draftUseLocalVPN)
++                    Toggle("Use WireGuard app (EM Proxy)", isOn: $draftEnableWireGuard)
++                    if draftEnableWireGuard, let confURL = Bundle.main.url(forResource: "SideStore", withExtension: "conf") {
++                        SwiftUI.Button {
++                            let sheet = UIActivityViewController(activityItems: [confURL], applicationActivities: nil)
++                            var top = UIApplication.shared.connectedScenes
++                                .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
++                            while let presented = top?.presentedViewController { top = presented }
++                            sheet.popoverPresentationController?.sourceView = top?.view
++                            top?.present(sheet, animated: true)
++                        } label: {
++                            Label("Export SideStore.conf to WireGuard", systemImage: "square.and.arrow.up")
++                        }
++                    }
++                } footer: {
++                    Text("Any loopback VPN works (LocalDevVPN, StosVPN, WireGuard...). For the official WireGuard app: enable the toggle, export SideStore.conf, import it in WireGuard, connect, then relaunch SideStore.")
+                 }
+ 
+                 if draftUseLocalVPN {
+@@ -157,7 +173,7 @@ struct ConnectionConfigView: View {
+                     }
+                 }
+ 
+-                if UserDefaults.standard.enableEMPforWireguard || UserDefaults.standard.alwaysShowWireGuardConfig {
++                if draftEnableWireGuard || UserDefaults.standard.alwaysShowWireGuardConfig {
+                     Section {
+                         networkConfigRow(
+                             label: "Bind Host / IP",
+@@ -327,6 +343,7 @@ struct ConnectionConfigView: View {
+             return
+         }
+         config.useLocalVPN = draftUseLocalVPN
++        UserDefaults.standard.enableEMPforWireguard = draftEnableWireGuard
+         config.overrideTunnelPeerIp = draftOverrideTunnelPeerIp
+         config.remoteServerIp = draftRemoteServerIp
+         config.wireguardServerHost = draftWireGuardServerHost.trimmingCharacters(in: .whitespaces)

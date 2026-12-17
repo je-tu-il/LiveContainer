@@ -45,6 +45,7 @@ jobs:
           git -C sidestore-src/Dependencies/AnisetteKit-patched apply "$GITHUB_WORKSPACE/lc-repo/.github/sidelc-fix/anisettekit.patch"
           git -C sidestore-src/Dependencies/SideSign apply "$GITHUB_WORKSPACE/lc-repo/.github/sidelc-fix/sidesign.patch"
           git -C sidestore-src apply "$GITHUB_WORKSPACE/lc-repo/.github/sidelc-fix/sidestore.patch"
+          git -C sidestore-src apply "$GITHUB_WORKSPACE/lc-repo/.github/sidelc-fix/vpn.patch"
           python3 - <<'PYEOF'
           import pathlib
           p = pathlib.Path('sidestore-src/Dependencies/SideSign/Package.swift')
