@@ -13,7 +13,7 @@ on:
 jobs:
   build-sidestore:
     name: Build patched SideStore IPA
-    runs-on: xcode-27
+    runs-on: macos-latest
     steps:
       - name: Checkout LiveContainer patches
         uses: actions/checkout@v6
@@ -74,7 +74,7 @@ jobs:
   build:
     name: Build using xcodebuild command
     needs: [build-sidestore]
-    runs-on: xcode-27
+    runs-on: macos-latest
     env:
       scheme: LiveContainer
       archive_path: archive
