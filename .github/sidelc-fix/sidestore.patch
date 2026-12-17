@@ -20,7 +20,7 @@ index 868efe8..df6b9cd 100644
  <dict>
  	<key>ALTAnisetteURL</key>
 -	<string>https://ani.sidestore.io</string>
-+	<string>https://new.ani.sidestore.io</string>
++	<string>https://ani.stikstore.app</string>
  	<key>CFBundleDevelopmentRegion</key>
  	<string>$(DEVELOPMENT_LANGUAGE)</string>
  	<key>CFBundleDocumentTypes</key>
@@ -33,7 +33,7 @@ index de03a9c..6737141 100644
          public enum Servers {
              public static let defaultSource        = "https://servers.sidestore.io/servers.json"
 -            public static let defaultServerURL     = "https://ani.sidestore.io"
-+            public static let defaultServerURL     = "https://new.ani.sidestore.io"
++            public static let defaultServerURL     = "https://ani.stikstore.app"
              public static let connectivityCheckURL = URL(string: "https://www.apple.com/library/test/success.html")!
          }
  
@@ -64,7 +64,7 @@ index bd62860..dcced6b 100644
  
  enum AnisetteProvider {
 +    private static let macPreferredServerStrings = [
-+        "https://new.ani.sidestore.io",
++        "https://ani.stikstore.app",
 +        "https://mac-ani.jkcoxson.com",
 +        "https://anisette.lillq.me"
 +    ]
